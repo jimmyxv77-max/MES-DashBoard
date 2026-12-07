@@ -8,7 +8,7 @@ import re
 from openpyxl import load_workbook
 from openpyxl.chart import BarChart, LineChart, Reference
 
-# ================= 🎛️ 不良目标线锁死接口 (预留配置区) =================
+# ================= 不良目标线锁死接口 (预留配置区) =================
 LOCKED_DEFECT_TARGETS = {
     # 示例格式："Calendaring Incoming Shortage": 0.5,
 }
@@ -20,12 +20,52 @@ st.set_page_config(
     layout="wide"
 )
 
-# 统一图表配置：默认开启工具栏，允许平移、缩放、点击图例隐藏
+# 统一图表配置：移除 displayModeBar=True，恢复 Plotly 默认的“鼠标悬浮显示、移开自动隐藏”清爽交互
 DEFAULT_CHART_CONFIG = {
     "dragmode": "pan",
     "scrollZoom": False,
-    "displayModeBar": True,
     "modeBarButtonsToAdd": ["hoverClosestCartesian", "hoverCompareCartesian"]
+}
+
+# 标准 Excel 底部居中图例通用配置
+EXCEL_BOTTOM_LEGEND = dict(
+    orientation="h",
+    yanchor="top",
+    y=-0.24,
+    xanchor="center",
+    x=0.5
+)
+
+# ================= Excel 常用汇报柱状图配色库 =================
+EXCEL_PALETTES = {
+    "Excel 经典商务蓝 (Classic Blue)": {
+        "bar1": "#4472C4",
+        "bar2": "#5B9BD5",
+        "line": "#ED7D31",
+        "h_scale": "Blues",
+        "target_line": "#C00000"
+    },
+    "汇报警示红橙 (Alert Red-Orange)": {
+        "bar1": "#C0504D",
+        "bar2": "#F79646",
+        "line": "#1F497D",
+        "h_scale": "Reds",
+        "target_line": "#FF0000"
+    },
+    "清爽青绿组合 (Teal & Green)": {
+        "bar1": "#2F5597",
+        "bar2": "#00B050",
+        "line": "#FFC000",
+        "h_scale": "Tealgrn",
+        "target_line": "#D9534F"
+    },
+    "深邃蓝绿组合 (Indigo & Mint)": {
+        "bar1": "#636EFA",
+        "bar2": "#00CC96",
+        "line": "#FFA15A",
+        "h_scale": "Purples",
+        "target_line": "#FF3333"
+    }
 }
 
 # ================= 语言词典配置 (确保英文模式100%无中文交互) =================
@@ -36,6 +76,9 @@ LANG_DICT = {
         "mode_select": "🎛️ 选择系统运行模式：",
         "mode_v1": "1. 常规单文件生产看板 (v1.0 正式版)",
         "mode_v2": "2. 周期性双文件对比分析 (v2.0 升级版)",
+        "style_header": "🎨 汇报样式与标题设置",
+        "palette_label": "选择 Excel 常用柱状图配色：",
+        "custom_title_label": "自定义标题：",
         "import_header": "📁 数据源导入",
         "import_help": "请将 MES 生产数据表拖拽至此处，或点击浏览（支持 MesResume_DoMethod 前缀）",
         "import_info": "👈 请在左侧边栏拖拽或选择你的 MES 生产数据表以生成实时看板。",
@@ -58,7 +101,7 @@ LANG_DICT = {
         "kpi_scrap": "总废弃 (ScrapQty)",
         "kpi_fpy": "平均单卷良率 (FPY)",
         "pareto_header": "📉 工序异常明细分析",
-        "pareto_title": "📊 异常帕累托图",
+        "pareto_title": "异常帕累托图",
         "radio_share": "选择柱状图展示维度：",
         "share_1": "占总不良比例 (%)",
         "share_2": "占总投入比例 (%) [损失率]",
@@ -91,8 +134,8 @@ LANG_DICT = {
         "defect_machine_filter_label": "🎛️ 选择要追踪的不良机台（支持多选/全选）：",
         "yield_trend_header": "📈 良率推移趋势分析",
         "y_min_label": "🎚️ 良率图 Y 轴下限 (%)：",
-        "t_m_trend": "📈 1. 各机台单卷良率 (FPY) 推移走势",
-        "t_d_trend": "📅 2. 单日投入产出与平均良率组合推移走势",
+        "t_m_trend": "1. 各机台单卷良率 (FPY) 推移走势",
+        "t_d_trend": "2. 单日投入产出与平均良率组合推移走势",
         "table_detail": "📋 生产批次明细数据表（当前筛选结果）",
         "x_time": "生产时间",
         "x_date": "生产日期",
@@ -109,6 +152,9 @@ LANG_DICT = {
         "mode_select": "🎛️ System Mode:",
         "mode_v1": "1. Standard Dashboard (v1.0)",
         "mode_v2": "2. Periodic Dual-File Comparison (v2.0)",
+        "style_header": "🎨 Report Style & Title Settings",
+        "palette_label": "Select Excel Bar Chart Palette:",
+        "custom_title_label": "Custom Title:",
         "import_header": "📁 Data Source Import",
         "import_help": "Drag and drop your MES production data here (MesResume_DoMethod)",
         "import_info": "👈 Please upload your MES production data table in the sidebar to get started.",
@@ -131,7 +177,7 @@ LANG_DICT = {
         "kpi_scrap": "Total Scrap (ScrapQty)",
         "kpi_fpy": "Avg Roll Yield (FPY)",
         "pareto_header": "📉 Process Defect Analysis",
-        "pareto_title": "📊 Defect Pareto Chart",
+        "pareto_title": "Defect Pareto Chart",
         "radio_share": "Select Bar Chart Metric:",
         "share_1": "Defect Share (%)",
         "share_2": "Input Loss Rate (%)",
@@ -164,8 +210,8 @@ LANG_DICT = {
         "defect_machine_filter_label": "🎛️ Select Defect Machine(s):",
         "yield_trend_header": "📈 Yield Trend Analysis",
         "y_min_label": "🎚️ Yield Chart Y-Axis Lower Limit (%):",
-        "t_m_trend": "📈 1. Machine Roll Yield (FPY) Trend",
-        "t_d_trend": "📅 2. Daily Input/Output & Avg Yield Combo Trend",
+        "t_m_trend": "1. Machine Roll Yield (FPY) Trend",
+        "t_d_trend": "2. Daily Input/Output & Avg Yield Combo Trend",
         "table_detail": "📋 Production Batch Detail Table (Filtered)",
         "x_time": "Production Time",
         "x_date": "Production Date",
@@ -185,12 +231,46 @@ with top_col2:
 
 t = LANG_DICT[curr_lang]
 
-logo_url = "https://www.tenpowercell.com/wp-content/themes/tenpower/images/logo-big-white.png"
+# ================= 首页模式导航与 Excel 配色选择 =================
+st.sidebar.markdown(f"### {t['mode_select']}")
+system_mode = st.sidebar.radio(
+    "Mode",
+    [t["mode_v1"], t["mode_v2"]],
+    label_visibility="collapsed"
+)
+
+st.sidebar.markdown(f"### {t['style_header']}")
+selected_palette_name = st.sidebar.selectbox(
+    t["palette_label"],
+    list(EXCEL_PALETTES.keys()),
+    index=0,
+    key="excel_palette_selector"
+)
+palette = EXCEL_PALETTES[selected_palette_name]
+
+# 自动跟随系统/页面明暗主题渲染对应 Logo（浅色用黑字 logo-reverse，深色用白字 logo-big-white）
+logo_light_url = "https://www.tenpowercell.com/wp-content/themes/tenpower/images/logo-reverse.png"
+logo_dark_url = "https://www.tenpowercell.com/wp-content/themes/tenpower/images/logo-big-white.png"
+detected_base = (st.get_option("theme.base") or "light").lower()
+default_show_dark = detected_base == "dark"
 
 st.markdown(
     f"""
+    <style>
+        .tp-logo-dark {{ display: {"inline-block" if default_show_dark else "none"}; }}
+        .tp-logo-light {{ display: {"none" if default_show_dark else "inline-block"}; }}
+        @media (prefers-color-scheme: dark) {{
+            .tp-logo-dark {{ display: inline-block; }}
+            .tp-logo-light {{ display: none; }}
+        }}
+        @media (prefers-color-scheme: light) {{
+            .tp-logo-dark {{ display: none; }}
+            .tp-logo-light {{ display: inline-block; }}
+        }}
+    </style>
     <div style="display: flex; align-items: center; gap: 15px; margin-bottom: 5px;">
-        <img src="{logo_url}" alt="Tenpower Logo" style="height: 38px; width: auto; object-fit: contain;">
+        <img src="{logo_light_url}" alt="Tenpower Logo" class="tp-logo-light" style="height: 38px; width: auto; object-fit: contain;">
+        <img src="{logo_dark_url}" alt="Tenpower Logo" class="tp-logo-dark" style="height: 38px; width: auto; object-fit: contain;">
         <h1 style="margin: 0; padding: 0; font-size: 2.25rem; font-weight: 700;">{t["title_text"]}</h1>
     </div>
     """,
@@ -199,13 +279,10 @@ st.markdown(
 st.markdown(f"*{t['author']}*")
 st.markdown("---")
 
-# ================= 🎛️ 首页模式导航切换按钮 =================
-st.sidebar.markdown(f"### {t['mode_select']}")
-system_mode = st.sidebar.radio(
-    "Mode",
-    [t["mode_v1"], t["mode_v2"]],
-    label_visibility="collapsed"
-)
+
+def title_input(default_title, key):
+    return st.text_input(t["custom_title_label"], value=default_title, key=key).strip() or default_title
+
 
 # 通用数据清洗与校验函数（封装涂布修正与分切 too much 放行规则）
 def process_and_clean_dataframe(df_input):
@@ -405,11 +482,15 @@ if system_mode == t["mode_v1"]:
     st.markdown("---")
 
     current_active_defects = [c for c in DYNAMIC_DEFECT_COLS if c in display_df.columns]
-    st.subheader(t["pareto_header"])
+    pareto_section_title = title_input(t["pareto_header"], "v1_pareto_section_title")
+    st.subheader(pareto_section_title)
 
     global_defect_sums = pd.DataFrame()
     global_daily_defect_agg = pd.DataFrame()
     global_daily_yield_agg = pd.DataFrame()
+    pareto_chart_title = t["pareto_title"]
+    share_chart_title = t["radio_share"]
+    stat_table_title = t["table_header"]
 
     if current_active_defects and len(display_df) > 0:
         defect_sums = display_df[current_active_defects].sum().reset_index()
@@ -424,12 +505,13 @@ if system_mode == t["mode_v1"]:
 
             global_defect_sums = defect_sums.copy()
 
+            pareto_chart_title = title_input(t["pareto_title"], "v1_pareto_chart_title")
             fig_pareto = go.Figure()
             fig_pareto.add_trace(go.Bar(
                 x=defect_sums[t["col_defect"]],
                 y=defect_sums[t["col_count"]],
                 name="Defect Qty",
-                marker_color="indianred",
+                marker_color=palette["bar1"],
                 text=defect_sums[t["col_count"]].apply(lambda v: f"{v:,.1f}"),
                 textposition="outside",
                 yaxis="y"
@@ -439,49 +521,56 @@ if system_mode == t["mode_v1"]:
                 y=defect_sums[t["col_cum"]],
                 name="Cum. Share %",
                 mode="lines+markers+text",
-                marker=dict(color="darkblue", size=8),
-                line=dict(color="darkblue", width=2.5),
+                marker=dict(color=palette["line"], size=8),
+                line=dict(color=palette["line"], width=2.5),
                 text=defect_sums[t["col_cum"]].apply(lambda v: f"{v:.1f}%"),
                 textposition="top center",
                 yaxis="y2"
             ))
             max_bar = defect_sums[t["col_count"]].max() if defect_sums[t["col_count"]].max() > 0 else 10
             fig_pareto.update_layout(
+                title=dict(text=pareto_chart_title, x=0.5, xanchor="center"),
                 xaxis=dict(tickangle=-20),
                 yaxis=dict(title="Defect Qty", range=[0, max_bar * 1.30]),
                 yaxis2=dict(title="Cum. Share (%)", overlaying="y", side="right", range=[0, 125], showgrid=False),
-                height=500,
-                margin=dict(t=40, b=80, l=50, r=50),
+                legend=EXCEL_BOTTOM_LEGEND,
+                height=540,
+                margin=dict(t=60, b=110, l=50, r=50),
                 dragmode="pan"
             )
             st.plotly_chart(fig_pareto, use_container_width=True, config=DEFAULT_CHART_CONFIG)
 
-            ratio_mode = st.radio(t["radio_share"], [t["share_1"], t["share_2"]], horizontal=True, key="pareto_ratio_mode")
+            share_chart_title = title_input(t["radio_share"], "v1_share_chart_title")
+            ratio_mode = st.radio(share_chart_title, [t["share_1"], t["share_2"]], horizontal=True, key="pareto_ratio_mode")
             target_col = t["col_s_defect"] if t["share_1"] in ratio_mode else t["col_s_in"]
-            color_scale = "Oranges" if t["share_1"] in ratio_mode else "Purples"
             
             share_sorted = defect_sums.sort_values(target_col, ascending=True)
             fig_share = px.bar(
                 share_sorted, x=target_col, y=t["col_defect"], orientation="h",
                 text=share_sorted[target_col].apply(lambda v: f"{v:.2f}%"),
-                color=target_col, color_continuous_scale=color_scale
+                color=target_col, color_continuous_scale=palette["h_scale"]
             )
             fig_share.update_traces(textposition="outside")
             fig_share.update_layout(
+                title=dict(text=share_chart_title, x=0.5, xanchor="center"),
                 xaxis=dict(range=[0, share_sorted[target_col].max() * 1.30]),
                 coloraxis_showscale=False,
-                height=400,
+                height=420,
+                margin=dict(t=55, b=40, l=50, r=50),
                 dragmode="pan"
             )
             st.plotly_chart(fig_share, use_container_width=True, config=DEFAULT_CHART_CONFIG)
 
+            stat_table_title = title_input(t["table_header"], "v1_stat_table_title")
+            st.markdown(f"**{stat_table_title}**")
             stat_table = defect_sums[[t["col_defect"], t["col_count"], t["col_s_defect"], t["col_s_in"], t["col_cum"]]].copy()
             st.dataframe(stat_table.style.format({t["col_count"]: "{:,.1f}", t["col_s_defect"]: "{:.2f}%", t["col_s_in"]: "{:.2f}%", t["col_cum"]: "{:.2f}%"}), use_container_width=True, hide_index=True)
 
     st.markdown("---")
 
     # 单项不良变化推移图
-    st.subheader(t["defect_trend_header"])
+    defect_trend_section_title = title_input(t["defect_trend_header"], "v1_defect_trend_section_title")
+    st.subheader(defect_trend_section_title)
     selected_defect = None
 
     if current_active_defects and "TestDate" in display_df.columns and len(display_df) > 0:
@@ -511,6 +600,7 @@ if system_mode == t["mode_v1"]:
 
         if not defect_trend_df.empty:
             dynamic_input_key_suffix = f"{selected_defect}_{is_roll_mode}_{is_rate_mode}"
+            single_defect_chart_title = title_input(f"{selected_defect} Trend", f"v1_single_def_title_{dynamic_input_key_suffix}")
 
             if not is_roll_mode:
                 defect_trend_df["DayStr"] = defect_trend_df["TestDate"].dt.strftime("%Y-%m-%d")
@@ -584,19 +674,22 @@ if system_mode == t["mode_v1"]:
                     )
 
                 fig_def = px.line(daily_defect_agg, x="DayStr", y=y_col, markers=True)
+                fig_def.update_traces(line=dict(color=palette["line"], width=2.5), marker=dict(color=palette["bar1"], size=8))
                 if is_rate_mode:
                     target_label_def = f"Target: {target_defect_val}%" if curr_lang=="en" else f"目标线: {target_defect_val}%"
                     fig_def.add_hline(
                         y=target_defect_val,
                         line_dash="dash",
-                        line_color="red",
+                        line_color=palette["target_line"],
                         annotation_text=target_label_def,
                         annotation_position="top left"
                     )
                 fig_def.update_layout(
+                    title=dict(text=single_defect_chart_title, x=0.5, xanchor="center"),
                     xaxis=dict(type="category", tickangle=-35),
                     yaxis=dict(title=y_axis_title, range=[0, custom_defect_ymax]),
-                    height=430,
+                    height=460,
+                    margin=dict(t=55, b=70, l=50, r=50),
                     dragmode="pan"
                 )
                 st.plotly_chart(fig_def, use_container_width=True, config=DEFAULT_CHART_CONFIG)
@@ -677,14 +770,17 @@ if system_mode == t["mode_v1"]:
                     fig_def.add_hline(
                         y=target_defect_val,
                         line_dash="dash",
-                        line_color="red",
+                        line_color=palette["target_line"],
                         annotation_text=target_label_def,
                         annotation_position="top left"
                     )
                 fig_def.update_layout(
+                    title=dict(text=single_defect_chart_title, x=0.5, xanchor="center"),
                     xaxis=dict(title=t["x_time"]),
                     yaxis=dict(title=y_axis_title, range=[0, custom_defect_ymax]),
-                    height=430,
+                    legend=EXCEL_BOTTOM_LEGEND,
+                    height=480,
+                    margin=dict(t=55, b=105, l=50, r=50),
                     dragmode="pan"
                 )
                 st.plotly_chart(fig_def, use_container_width=True, config=DEFAULT_CHART_CONFIG)
@@ -692,7 +788,8 @@ if system_mode == t["mode_v1"]:
     st.markdown("---")
 
     # 单项不良责任归属快速对比
-    st.subheader(t["defect_multi_header"])
+    rank_section_title = title_input(t["defect_multi_header"], "v1_rank_section_title")
+    st.subheader(rank_section_title)
     if current_active_defects and len(display_df) > 0:
         rank_col1, rank_col2 = st.columns([1.5, 1.5])
         with rank_col1:
@@ -710,16 +807,18 @@ if system_mode == t["mode_v1"]:
             rank_df["SharePercent"] = np.where(total_defect_sum > 0, (rank_df[rank_selected_defect] / total_defect_sum) * 100.0, 0.0)
             rank_df = rank_df.sort_values(rank_selected_defect, ascending=True)
 
-            chart_title_text = f"{t['rank_chart_title_pre']}{rank_selected_defect}{t['rank_chart_title_mid']}{dim_field}{t['rank_chart_title_suf']}"
+            default_rank_title = f"{t['rank_chart_title_pre']}{rank_selected_defect}{t['rank_chart_title_mid']}{dim_field}{t['rank_chart_title_suf']}"
+            chart_title_text = title_input(default_rank_title, f"v1_rank_chart_title_{rank_selected_defect}_{dim_field}")
             fig_rank = px.bar(
                 rank_df, x=rank_selected_defect, y=dim_field, orientation="h",
                 text=rank_df.apply(lambda row: f"{row[rank_selected_defect]:,.1f} ({row['SharePercent']:.1f}%)", axis=1),
-                color=rank_selected_defect, color_continuous_scale="Reds", title=chart_title_text
+                color=rank_selected_defect, color_continuous_scale=palette["h_scale"]
             )
             fig_rank.update_traces(textposition="outside")
             fig_rank.update_layout(
+                title=dict(text=chart_title_text, x=0.5, xanchor="center"),
                 xaxis=dict(title=t["rank_xaxis"], range=[0, max(1.0, rank_df[rank_selected_defect].max() * 1.30)]),
-                yaxis=dict(title=dim_field), coloraxis_showscale=False, height=400, margin=dict(t=40, b=40, l=50, r=50), dragmode="pan"
+                yaxis=dict(title=dim_field), coloraxis_showscale=False, height=420, margin=dict(t=55, b=40, l=50, r=50), dragmode="pan"
             )
             st.plotly_chart(fig_rank, use_container_width=True, config=DEFAULT_CHART_CONFIG)
         else:
@@ -728,7 +827,8 @@ if system_mode == t["mode_v1"]:
     st.markdown("---")
 
     # 良率推移趋势专区
-    st.subheader(t["yield_trend_header"])
+    yield_section_title = title_input(t["yield_trend_header"], "v1_yield_section_title")
+    st.subheader(yield_section_title)
     st.markdown(f"**{t['target_header']}**")
     target_col1, target_col2 = st.columns(2, gap="large")
     with target_col1:
@@ -745,7 +845,7 @@ if system_mode == t["mode_v1"]:
 
         trend_raw_df = display_df.dropna(subset=["TestDate", "FPY"]).sort_values("TestDate")
         if not trend_raw_df.empty:
-            st.markdown(f"**{t['t_m_trend']}**")
+            machine_trend_title = title_input(t["t_m_trend"], "v1_machine_trend_title")
             all_machines = sorted(trend_raw_df["MachineName"].dropna().astype(str).unique().tolist()) if "MachineName" in trend_raw_df.columns else []
             if all_machines:
                 selected_machines = st.multiselect(t["machine_filter_label"], options=all_machines, default=all_machines, key="trend_machine_multiselect")
@@ -755,48 +855,71 @@ if system_mode == t["mode_v1"]:
 
             hover_data_cols = ["BatchNo"] if "BatchNo" in filtered_trend_df.columns else []
             fig_machine_trend = px.line(filtered_trend_df, x="TestDate", y="FPY", color="MachineName" if "MachineName" in filtered_trend_df.columns else None, markers=True, hover_data=hover_data_cols)
-            fig_machine_trend.add_hline(y=target_fpy_machine, line_dash="dash", line_color="red", annotation_text=f"Target: {target_fpy_machine}%", annotation_position="top left")
-            fig_machine_trend.update_layout(xaxis=dict(title=t["x_time"]), yaxis=dict(title=t["y_roll_fpy"], range=[custom_fpy_min, 100.5]), height=430, margin=dict(t=30, b=30), dragmode="pan")
+            fig_machine_trend.add_hline(y=target_fpy_machine, line_dash="dash", line_color=palette["target_line"], annotation_text=f"Target: {target_fpy_machine}%", annotation_position="top left")
+            fig_machine_trend.update_layout(
+                title=dict(text=machine_trend_title, x=0.5, xanchor="center"),
+                xaxis=dict(title=t["x_time"]),
+                yaxis=dict(title=t["y_roll_fpy"], range=[custom_fpy_min, 100.5]),
+                legend=EXCEL_BOTTOM_LEGEND,
+                height=470,
+                margin=dict(t=55, b=105, l=50, r=50),
+                dragmode="pan"
+            )
             st.plotly_chart(fig_machine_trend, use_container_width=True, config=DEFAULT_CHART_CONFIG)
 
             st.markdown("<br>", unsafe_allow_html=True)
-            st.markdown(f"**{t['t_d_trend']}**")
+            daily_trend_title = title_input(t["t_d_trend"], "v1_daily_trend_title")
             daily_df = trend_raw_df.copy()
             daily_df["DayStr"] = daily_df["TestDate"].dt.strftime("%Y-%m-%d")
             daily_agg = daily_df.groupby("DayStr", as_index=False).agg(FPY=("FPY", "mean"), INQty=("INQty", "sum"), OutQty=("OutQty", "sum")).sort_values("DayStr")
             global_daily_yield_agg = daily_agg.copy()
 
             fig_date_combo = go.Figure()
-            fig_date_combo.add_trace(go.Bar(x=daily_agg["DayStr"], y=daily_agg["INQty"], name=t["legend_in"], marker_color="rgba(99, 110, 250, 0.72)", yaxis="y", offsetgroup=0))
-            fig_date_combo.add_trace(go.Bar(x=daily_agg["DayStr"], y=daily_agg["OutQty"], name=t["legend_out"], marker_color="rgba(0, 204, 150, 0.75)", yaxis="y", offsetgroup=1))
-            fig_date_combo.add_trace(go.Scatter(x=daily_agg["DayStr"], y=daily_agg["FPY"], name=t["legend_fpy"], mode="lines+markers+text", marker=dict(color="#FFA15A", size=8), line=dict(color="#FFA15A", width=3), text=daily_agg["FPY"].apply(lambda v: f"{v:.2f}%"), textposition="top center", cliponaxis=False, yaxis="y2"))
-            fig_date_combo.add_shape(type="line", xref="paper", x0=0, x1=1, yref="y2", y0=target_fpy_date, y1=target_fpy_date, line=dict(color="red", width=2, dash="dash"))
-            fig_date_combo.add_annotation(xref="paper", x=0.01, yref="y2", y=target_fpy_date, text=f"Target: {target_fpy_date}%", showarrow=False, yshift=10, font=dict(color="red", size=12))
+            fig_date_combo.add_trace(go.Bar(x=daily_agg["DayStr"], y=daily_agg["INQty"], name=t["legend_in"], marker_color=palette["bar1"], yaxis="y", offsetgroup=0))
+            fig_date_combo.add_trace(go.Bar(x=daily_agg["DayStr"], y=daily_agg["OutQty"], name=t["legend_out"], marker_color=palette["bar2"], yaxis="y", offsetgroup=1))
+            fig_date_combo.add_trace(go.Scatter(x=daily_agg["DayStr"], y=daily_agg["FPY"], name=t["legend_fpy"], mode="lines+markers+text", marker=dict(color=palette["line"], size=8), line=dict(color=palette["line"], width=3), text=daily_agg["FPY"].apply(lambda v: f"{v:.2f}%"), textposition="top center", cliponaxis=False, yaxis="y2"))
+            fig_date_combo.add_shape(type="line", xref="paper", x0=0, x1=1, yref="y2", y0=target_fpy_date, y1=target_fpy_date, line=dict(color=palette["target_line"], width=2, dash="dash"))
+            fig_date_combo.add_annotation(xref="paper", x=0.01, yref="y2", y=target_fpy_date, text=f"Target: {target_fpy_date}%", showarrow=False, yshift=10, font=dict(color=palette["target_line"], size=12))
 
             max_qty_bar = max(daily_agg["INQty"].max(), daily_agg["OutQty"].max()) if not daily_agg.empty else 10
             fig_date_combo.update_layout(
+                title=dict(text=daily_trend_title, x=0.5, xanchor="center"),
                 barmode="group",
                 xaxis=dict(title=t["x_date"], type="category", tickmode="array", tickvals=daily_agg["DayStr"].tolist(), ticktext=daily_agg["DayStr"].tolist(), tickangle=-35, tickfont=dict(size=11)),
                 yaxis=dict(title=t["y_qty_axis"], range=[0, max(10, max_qty_bar * 1.25)], showgrid=True),
                 yaxis2=dict(title=t["y_daily_fpy"], overlaying="y", side="right", range=[custom_fpy_min, 100.8], showgrid=False),
-                legend=dict(orientation="h", yanchor="bottom", y=1.12, xanchor="center", x=0.5),
-                height=470, margin=dict(t=70, b=75), dragmode="pan"
+                legend=dict(orientation="h", yanchor="top", y=-0.28, xanchor="center", x=0.5),
+                height=520,
+                margin=dict(t=60, b=130, l=50, r=50),
+                dragmode="pan"
             )
             st.plotly_chart(fig_date_combo, use_container_width=True, config=DEFAULT_CHART_CONFIG)
 
     st.markdown("---")
-    st.subheader(t["table_detail"])
+    detail_table_title = title_input(t["table_detail"], "v1_detail_table_title")
+    st.subheader(detail_table_title)
 
     output_buffer = io.BytesIO()
     with pd.ExcelWriter(output_buffer, engine="openpyxl") as writer:
         summary_kpi_data = pd.DataFrame({
-            "Metric Item": ["Total Production Batches", "Total Input Qty", "Total Output Qty", "Total Scrap Qty", "Average Roll Yield FPY"],
-            "Value": [len(display_df), total_in_qty, total_out_qty, total_scrap_qty, f"{avg_fpy:.2f}%" if has_fpy else f"{overall_yield:.2f}%"]
+            "Section / Chart Title": [
+                pareto_section_title,
+                pareto_chart_title,
+                share_chart_title,
+                stat_table_title,
+                detail_table_title
+            ],
+            "Palette": [selected_palette_name] * 5,
+            "Total Batches": [len(display_df)] * 5,
+            "Total Input Qty": [total_in_qty] * 5,
+            "Total Output Qty": [total_out_qty] * 5,
+            "Total Scrap Qty": [total_scrap_qty] * 5,
+            "Average Roll Yield FPY": [f"{avg_fpy:.2f}%" if has_fpy else f"{overall_yield:.2f}%"] * 5
         })
         summary_kpi_data.to_excel(writer, sheet_name="Dashboard Summary", index=False, startrow=0)
         if not global_defect_sums.empty:
             start_row_pareto = len(summary_kpi_data) + 3
-            pd.DataFrame([["=== Pareto Defect Statistics ==="]]).to_excel(writer, sheet_name="Dashboard Summary", index=False, header=False, startrow=start_row_pareto-1)
+            pd.DataFrame([[f"=== {pareto_chart_title} ==="]]).to_excel(writer, sheet_name="Dashboard Summary", index=False, header=False, startrow=start_row_pareto-1)
             global_defect_sums.to_excel(writer, sheet_name="Dashboard Summary", index=False, startrow=start_row_pareto)
         display_df.to_excel(writer, sheet_name="Raw Data (Filtered)", index=False)
 
@@ -856,7 +979,8 @@ elif system_mode == t["mode_v2"]:
     df_prev, coat_fix_prev, pres_toomuch_prev, ext_prev, _ = process_and_clean_dataframe(raw_df_prev)
     df_curr, coat_fix_curr, pres_toomuch_curr, ext_curr, _ = process_and_clean_dataframe(raw_df_curr)
 
-    st.subheader(f"📊 周期性双文件对比看板：【{label_prev}】 VS 【{label_curr}】")
+    comp_board_title = title_input(f"周期性双文件对比看板：【{label_prev}】 VS 【{label_curr}】", "v2_board_title")
+    st.subheader(comp_board_title)
     st.markdown("---")
 
     total_cleaned_prev = len(coat_fix_prev) + len(pres_toomuch_prev)
@@ -900,8 +1024,8 @@ elif system_mode == t["mode_v2"]:
 
     merged_comp = merged_comp.sort_values(by="DefectQty_Curr", ascending=False).reset_index(drop=True)
 
-    st.markdown("### 📊 柱状图重叠对比：本周（实色柱）与上周（红色空心边框浮于上方）")
-    st.info("💡 **小贴士**：若两周数值接近导致顶部文字重叠，您可以点击右上角图例中的 **【上周】** 或 **【本周】** 来临时隐藏其中一周，或者使用右上角工具栏进行局部放大平移查看！")
+    comp_chart_title = title_input(f"Defect Pareto Weekly ({label_curr} vs {label_prev})", "v2_comp_chart_title")
+    st.info("💡 **小贴士**：若两周数值接近导致顶部文字重叠，您可以点击图表下方图例中的 **【上周】** 或 **【本周】** 来临时隐藏其中一周，鼠标悬停在图表右上角即可使用放大平移工具！")
     
     fig_comp_pareto = go.Figure()
 
@@ -910,20 +1034,20 @@ elif system_mode == t["mode_v2"]:
         x=merged_comp["DefectItem"],
         y=merged_comp["LossRate_Curr"],
         name=f"本周: {label_curr} (Loss Rate %)",
-        marker_color="indianred",
+        marker_color=palette["bar1"],
         text=merged_comp["LossRate_Curr"].apply(lambda v: f"{v:.2f}%" if v > 0 else ""),
         textposition="outside",
         yaxis="y"
     ))
 
-    # 2. 上周空心红框浮于上方
+    # 2. 上周空心边框浮于上方
     fig_comp_pareto.add_trace(go.Bar(
         x=merged_comp["DefectItem"],
         y=merged_comp["LossRate_Prev"],
         name=f"上周: {label_prev} (Loss Rate %)",
         marker=dict(
             color="rgba(0,0,0,0)",
-            line=dict(color="red", width=2.5)
+            line=dict(color=palette["target_line"], width=2.5)
         ),
         text=merged_comp["LossRate_Prev"].apply(lambda v: f"{v:.2f}%" if v > 0 else ""),
         textposition="outside",
@@ -934,10 +1058,10 @@ elif system_mode == t["mode_v2"]:
     fig_comp_pareto.add_trace(go.Scatter(
         x=merged_comp["DefectItem"],
         y=merged_comp["CumShare"],
-        name=f"本周累积占比 (%)",
+        name="本周累积占比 (%)",
         mode="lines+markers+text",
-        marker=dict(color="darkorange", size=8),
-        line=dict(color="darkorange", width=2.5),
+        marker=dict(color=palette["line"], size=8),
+        line=dict(color=palette["line"], width=2.5),
         text=merged_comp["CumShare"].apply(lambda v: f"{v:.0f}%" if v > 0 else ""),
         textposition="top center",
         yaxis="y2"
@@ -946,25 +1070,26 @@ elif system_mode == t["mode_v2"]:
     max_loss = max(merged_comp["LossRate_Curr"].max(), merged_comp["LossRate_Prev"].max()) if not merged_comp.empty else 1.0
 
     fig_comp_pareto.update_layout(
+        title=dict(text=comp_chart_title, x=0.5, xanchor="center"),
         barmode="overlay",
         xaxis=dict(tickangle=-25),
         yaxis=dict(title="Input Loss Rate (%)", range=[0, max_loss * 1.35]),
         yaxis2=dict(title="Cumulative Share (%)", overlaying="y", side="right", range=[0, 125], showgrid=False),
-        # 🔑 修复点：将图例移至图表上方水平显示，并增加右侧边距，彻底避免遮挡右侧坐标轴
         legend=dict(
             orientation="h",
-            yanchor="bottom",
-            y=1.04,
-            xanchor="left",
-            x=0.0
+            yanchor="top",
+            y=-0.28,
+            xanchor="center",
+            x=0.5
         ),
-        height=540,
-        margin=dict(t=80, b=80, l=50, r=50),
+        height=580,
+        margin=dict(t=60, b=145, l=50, r=50),
         dragmode="pan"
     )
     st.plotly_chart(fig_comp_pareto, use_container_width=True, config=DEFAULT_CHART_CONFIG)
 
-    st.markdown("### 📋 双周不良环比对照明细表")
+    comp_table_title = title_input("双周不良环比对照明细表", "v2_comp_table_title")
+    st.markdown(f"### 📋 {comp_table_title}")
     display_comp_table = merged_comp[["DefectItem", "DefectQty_Prev", "LossRate_Prev", "DefectQty_Curr", "LossRate_Curr"]].copy()
     display_comp_table.columns = ["不良项目", "上周不良数", "上周损失率 (%)", "本周不良数", "本周损失率 (%)"]
     display_comp_table["环比数量差 (本周-上周)"] = display_comp_table["本周不良数"] - display_comp_table["上周不良数"]
@@ -981,7 +1106,8 @@ elif system_mode == t["mode_v2"]:
 
     # 4. 底部清洗与分流明细
     st.markdown("---")
-    st.markdown("### 📋 双周期 MES 数据智能校验与清洗明细反馈")
+    clean_detail_title = title_input("双周期 MES 数据智能校验与清洗明细反馈", "v2_clean_detail_title")
+    st.markdown(f"### 📋 {clean_detail_title}")
     
     comp_tab1, comp_tab2 = st.tabs([
         f"🛠️ 涂布工序自动修正明细 (上周: {len(coat_fix_prev)}条 | 本周: {len(coat_fix_curr)}条)", 
