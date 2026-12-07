@@ -5,6 +5,7 @@ import plotly.express as px
 import plotly.graph_objects as go
 import io
 import re
+import math
 from openpyxl import load_workbook
 from openpyxl.chart import BarChart, LineChart, Reference
 
@@ -20,7 +21,7 @@ st.set_page_config(
     layout="wide"
 )
 
-# 统一图表配置：移除 displayModeBar=True，恢复 Plotly 默认的“鼠标悬浮显示、移开自动隐藏”清爽交互
+# 统一图表配置：鼠标悬浮显示工具栏，移开自动隐藏
 DEFAULT_CHART_CONFIG = {
     "dragmode": "pan",
     "scrollZoom": False,
@@ -68,7 +69,7 @@ EXCEL_PALETTES = {
     }
 }
 
-# ================= 语言词典配置 (确保英文模式100%无中文交互) =================
+# ================= 语言词典配置 =================
 LANG_DICT = {
     "zh": {
         "title_text": "Electrode Dashboard",
@@ -85,6 +86,8 @@ LANG_DICT = {
         "export_header": "📥 报告导出",
         "btn_export": "📥 导出全图表汇总报表 (Excel)",
         "sidebar_filter": "🔍 数据筛选控制台",
+        "shift_start_label": "⏰ 生产日起始时间（交班点，小时）：",
+        "exclude_days_label": "🚫 剔除调试/异常生产日（按交班日划分）：",
         "search_label": "🔎 卷号 (BatchNo) / 批次号 (MasterLotNo) 检索：",
         "filter_process": "筛选工序 (ProcessName)",
         "filter_product": "筛选产品型号 (ProductCName)",
@@ -101,11 +104,13 @@ LANG_DICT = {
         "kpi_scrap": "总废弃 (ScrapQty)",
         "kpi_fpy": "平均单卷良率 (FPY)",
         "pareto_header": "📉 工序异常明细分析",
-        "pareto_title": "异常帕累托图",
+        "pareto_title_fmt": "{prefix}工序不良数量与累计占比帕累托图",
         "radio_share": "选择柱状图展示维度：",
         "share_1": "占总不良比例 (%)",
         "share_2": "占总投入比例 (%) [损失率]",
-        "table_header": "📋 异常数量与双维度比例对照表",
+        "share_title_defect_fmt": "{prefix}不良项目占比分布图",
+        "share_title_loss_fmt": "{prefix}工序投入损失率分布图",
+        "table_header_fmt": "{prefix}工序不良数量与双维度损失占比明细表",
         "col_defect": "不良项目",
         "col_count": "不良数量",
         "col_s_defect": "占总不良比例",
@@ -115,36 +120,38 @@ LANG_DICT = {
         "defect_multi_header": "📊 单项不良责任归属快速对比",
         "def_sel": "🎯 1. 选择追踪的不良项目：",
         "def_view": "📊 2. 选择观察粒度：",
-        "view_daily": "按单日汇总趋势",
+        "view_daily": "按生产日汇总趋势",
         "view_roll": "按单卷明细推移（分机台）",
         "def_metric": "📐 3. 选择统计指标：",
         "m_count": "不良数量推移",
         "m_rate": "不良率推移 (% 总投入)",
-        "y_max_label": "🎚️ 单项不良 Y 轴上限：",
+        "single_def_rate_fmt": "{prefix}{defect}不良率推移图",
+        "single_def_qty_fmt": "{prefix}{defect}不良数量推移图",
+        "y_max_label": "🎚️ 单项不良 Y 轴上限（已自动适配）：",
         "def_target_label": "🎯 单项不良目标线阈值设置：",
         "rank_sel_def": "🎯 选择分析的不良项目：",
         "rank_sel_dim": "📊 选择归属维度：",
         "dim_machine": "MachineName (机台)",
         "dim_person": "PersonName (操作者)",
-        "rank_chart_title_pre": "【",
-        "rank_chart_title_mid": "】按 ",
-        "rank_chart_title_suf": " 累计不良及占比排行",
+        "dim_machine_short": "机台",
+        "dim_person_short": "操作者",
+        "rank_title_fmt": "{prefix}{defect}按{dim_short}不良归属对比图",
         "rank_xaxis": "不良数量合计 (Qty)",
         "machine_filter_label": "🎛️ 选择要查看的机台（支持多选/全选）：",
         "defect_machine_filter_label": "🎛️ 选择要追踪的不良机台（支持多选/全选）：",
         "yield_trend_header": "📈 良率推移趋势分析",
-        "y_min_label": "🎚️ 良率图 Y 轴下限 (%)：",
-        "t_m_trend": "1. 各机台单卷良率 (FPY) 推移走势",
-        "t_d_trend": "2. 单日投入产出与平均良率组合推移走势",
-        "table_detail": "📋 生产批次明细数据表（当前筛选结果）",
+        "y_min_label": "🎚️ 良率图 Y 轴下限 (%)（已自动适配）：",
+        "t_m_trend_fmt": "{prefix}各机台单卷良率 (FPY) 推移走势图",
+        "t_d_trend_fmt": "{prefix}生产日投入产出与平均良率组合推移图",
+        "table_detail_fmt": "{prefix}生产批次明细数据表",
         "x_time": "生产时间",
-        "x_date": "生产日期",
+        "x_date": "生产日（交班划分）",
         "y_roll_fpy": "单卷良率 FPY (%)",
-        "y_daily_fpy": "单日平均良率 (%)",
+        "y_daily_fpy": "生产日平均良率 (%)",
         "y_qty_axis": "投入 / 产出数量 (Qty)",
         "legend_in": "总投入 (INQty)",
         "legend_out": "总产出 (OutQty)",
-        "legend_fpy": "单日平均良率 (%)",
+        "legend_fpy": "生产日平均良率 (%)",
     },
     "en": {
         "title_text": "Electrode Dashboard",
@@ -161,6 +168,8 @@ LANG_DICT = {
         "export_header": "📥 Report Export",
         "btn_export": "📥 Export Summary Report (Excel)",
         "sidebar_filter": "🔍 Data Filter Console",
+        "shift_start_label": "⏰ Shift Day Start Hour (0-23):",
+        "exclude_days_label": "🚫 Exclude Commissioning / Abnormal Shift Days:",
         "search_label": "🔎 Search BatchNo / MasterLotNo:",
         "filter_process": "Filter Process",
         "filter_product": "Filter Product Model",
@@ -177,11 +186,13 @@ LANG_DICT = {
         "kpi_scrap": "Total Scrap (ScrapQty)",
         "kpi_fpy": "Avg Roll Yield (FPY)",
         "pareto_header": "📉 Process Defect Analysis",
-        "pareto_title": "Defect Pareto Chart",
+        "pareto_title_fmt": "{prefix}Process Defect Pareto & Cumulative Share",
         "radio_share": "Select Bar Chart Metric:",
         "share_1": "Defect Share (%)",
         "share_2": "Input Loss Rate (%)",
-        "table_header": "📋 Defect & Share Comparison Table",
+        "share_title_defect_fmt": "{prefix}Defect Item Share Breakdown",
+        "share_title_loss_fmt": "{prefix}Input Loss Rate Breakdown",
+        "table_header_fmt": "{prefix}Defect Qty & Dual-Metric Loss Summary",
         "col_defect": "Defect Item",
         "col_count": "Defect Qty",
         "col_s_defect": "Defect Share",
@@ -191,36 +202,38 @@ LANG_DICT = {
         "defect_multi_header": "📊 Single Defect Responsibility Ranking",
         "def_sel": "🎯 1. Select Defect Item:",
         "def_view": "📊 2. Select Granularity:",
-        "view_daily": "Daily Summary Trend",
+        "view_daily": "Shift-Day Summary Trend",
         "view_roll": "Roll-level Detail Trend",
         "def_metric": "📐 3. Select Metric:",
         "m_count": "Defect Quantity Trend",
         "m_rate": "Defect Rate Trend (% of Input)",
-        "y_max_label": "🎚️ Defect Y-Axis Upper Limit:",
+        "single_def_rate_fmt": "{prefix}{defect} Defect Rate Trend (%)",
+        "single_def_qty_fmt": "{prefix}{defect} Defect Qty Trend",
+        "y_max_label": "🎚️ Defect Y-Axis Upper Limit (Auto-Fitted):",
         "def_target_label": "🎯 Defect Target Threshold:",
         "rank_sel_def": "🎯 Select Defect Item:",
         "rank_sel_dim": "📊 Select Dimension:",
         "dim_machine": "MachineName",
         "dim_person": "PersonName",
-        "rank_chart_title_pre": "[",
-        "rank_chart_title_mid": "] Cumulative Defect & Share by ",
-        "rank_chart_title_suf": "",
+        "dim_machine_short": "Machine",
+        "dim_person_short": "Operator",
+        "rank_title_fmt": "{prefix}{defect} Responsibility Ranking by {dim_short}",
         "rank_xaxis": "Total Defect Qty",
         "machine_filter_label": "🎛️ Select Machine(s):",
         "defect_machine_filter_label": "🎛️ Select Defect Machine(s):",
         "yield_trend_header": "📈 Yield Trend Analysis",
-        "y_min_label": "🎚️ Yield Chart Y-Axis Lower Limit (%):",
-        "t_m_trend": "1. Machine Roll Yield (FPY) Trend",
-        "t_d_trend": "2. Daily Input/Output & Avg Yield Combo Trend",
-        "table_detail": "📋 Production Batch Detail Table (Filtered)",
+        "y_min_label": "🎚️ Yield Chart Y-Axis Lower Limit (%) (Auto-Fitted):",
+        "t_m_trend_fmt": "{prefix}Machine Roll Yield (FPY) Trend",
+        "t_d_trend_fmt": "{prefix}Shift-Day Input/Output & Avg Yield Combo Trend",
+        "table_detail_fmt": "{prefix}Production Batch Detail Table",
         "x_time": "Production Time",
-        "x_date": "Production Date",
+        "x_date": "Shift Production Date",
         "y_roll_fpy": "Roll Yield FPY (%)",
-        "y_daily_fpy": "Daily Avg Yield (%)",
+        "y_daily_fpy": "Shift-Day Avg Yield (%)",
         "y_qty_axis": "Input / Output Qty",
         "legend_in": "Total Input (INQty)",
         "legend_out": "Total Output (OutQty)",
-        "legend_fpy": "Daily Avg Yield (%)",
+        "legend_fpy": "Shift-Day Avg Yield (%)",
     }
 }
 
@@ -278,6 +291,66 @@ st.markdown(
 )
 st.markdown(f"*{t['author']}*")
 st.markdown("---")
+
+
+def add_shift_day_column(df_in, shift_hour=7):
+    """按交班起始小时（默认 07:00）计算归属的生产日 ShiftDayStr（格式 YYYY-MM-DD）"""
+    d = df_in.copy()
+    if "TestDate" in d.columns:
+        shifted_dt = d["TestDate"] - pd.to_timedelta(int(shift_hour), unit="h")
+        d["ShiftDayStr"] = shifted_dt.dt.strftime("%Y-%m-%d")
+    return d
+
+
+def extract_product_polarity_prefix(df_sub, lang="zh"):
+    """从 ProductCName 提取产品型号与正负极前缀，如 'XK负极' / 'XK正极'"""
+    if df_sub is None or df_sub.empty or "ProductCName" not in df_sub.columns:
+        return ""
+    vals = df_sub["ProductCName"].dropna().astype(str).str.strip()
+    vals = vals[vals != ""]
+    if vals.empty:
+        return ""
+
+    unique_vals = vals.unique().tolist()
+    if len(unique_vals) == 1:
+        raw_name = unique_vals[0]
+        polarity = ""
+        if "正极" in raw_name or "cathode" in raw_name.lower():
+            polarity = "正极" if lang == "zh" else " Cathode "
+        elif "负极" in raw_name or "anode" in raw_name.lower():
+            polarity = "负极" if lang == "zh" else " Anode "
+
+        cleaned = re.sub(r"(正极|负极|极片|cathode|anode|electrode)", "", raw_name, flags=re.IGNORECASE).strip()
+        model_code = re.split(r"[\s_\-/]+", cleaned)[0] if cleaned else ""
+
+        if lang == "zh":
+            return f"{model_code}{polarity}"
+        else:
+            parts = [p.strip() for p in [model_code, polarity] if p and p.strip()]
+            return (" ".join(parts) + " ") if parts else ""
+    else:
+        return "多型号" if lang == "zh" else "Multi-Model "
+
+
+def compute_smart_zero_padded_range(y_max_val):
+    """为非负指标计算带底部视觉缓冲区（-6%）的 Y 轴范围，避免 0 值圆点贴底被截断"""
+    top = max(float(y_max_val), 0.1)
+    bottom_pad = -top * 0.06
+    return [bottom_pad, top]
+
+
+def compute_smart_fpy_min(fpy_series):
+    """根据当前数据实际最低良率自动计算舒适的 Y 轴下限（向下留出至少 5% 缓冲并取 5 的倍数）"""
+    valid = fpy_series.dropna()
+    if valid.empty:
+        return 80.0
+    min_val = float(valid.min())
+    if min_val <= 0:
+        return 0.0
+    span = max(3.0, 100.0 - min_val)
+    raw_floor = min_val - max(3.5, span * 0.22)
+    smart_min = max(0.0, math.floor(raw_floor / 5.0) * 5.0)
+    return float(min(98.0, smart_min))
 
 
 def title_input(default_title, key):
@@ -427,8 +500,34 @@ if system_mode == t["mode_v1"]:
                 DYNAMIC_DEFECT_COLS.append(col)
 
     st.sidebar.header(t["sidebar_filter"])
+    shift_start_hour = int(
+        st.sidebar.number_input(
+            t["shift_start_label"],
+            min_value=0,
+            max_value=23,
+            value=7,
+            step=1,
+            key="v1_shift_start_hour"
+        )
+    )
+    df = add_shift_day_column(df, shift_start_hour)
+
+    if "ShiftDayStr" in df.columns:
+        available_shift_days = sorted(df["ShiftDayStr"].dropna().unique().tolist())
+        excluded_shift_days = st.sidebar.multiselect(
+            t["exclude_days_label"],
+            options=available_shift_days,
+            default=[],
+            key="v1_exclude_shift_days"
+        )
+    else:
+        excluded_shift_days = []
+
     search_keyword = st.sidebar.text_input(t["search_label"], "", key="v1_search").strip()
     display_df = df.copy()
+
+    if excluded_shift_days and "ShiftDayStr" in display_df.columns:
+        display_df = display_df[~display_df["ShiftDayStr"].isin(excluded_shift_days)]
 
     filter_configs = [
         ("ProcessName", t["filter_process"]),
@@ -457,6 +556,8 @@ if system_mode == t["mode_v1"]:
     if show_only_abnormal and has_fpy:
         display_df = display_df[display_df["FPY"] < 95.0]
 
+    prefix = extract_product_polarity_prefix(display_df, curr_lang)
+
     total_in_qty = display_df["INQty"].sum() if "INQty" in display_df.columns else 0
     total_out_qty = display_df["OutQty"].sum() if "OutQty" in display_df.columns else 0
     total_scrap_qty = display_df["ScrapQty"].sum() if "ScrapQty" in display_df.columns else 0
@@ -482,15 +583,16 @@ if system_mode == t["mode_v1"]:
     st.markdown("---")
 
     current_active_defects = [c for c in DYNAMIC_DEFECT_COLS if c in display_df.columns]
-    pareto_section_title = title_input(t["pareto_header"], "v1_pareto_section_title")
+    pareto_section_title = title_input(f"{prefix}{t['pareto_header']}", f"v1_pareto_section_title_{prefix}")
     st.subheader(pareto_section_title)
 
     global_defect_sums = pd.DataFrame()
     global_daily_defect_agg = pd.DataFrame()
     global_daily_yield_agg = pd.DataFrame()
-    pareto_chart_title = t["pareto_title"]
-    share_chart_title = t["radio_share"]
-    stat_table_title = t["table_header"]
+    default_pareto_title = t["pareto_title_fmt"].format(prefix=prefix)
+    pareto_chart_title = default_pareto_title
+    share_chart_title = t["share_title_defect_fmt"].format(prefix=prefix)
+    stat_table_title = t["table_header_fmt"].format(prefix=prefix)
 
     if current_active_defects and len(display_df) > 0:
         defect_sums = display_df[current_active_defects].sum().reset_index()
@@ -505,7 +607,7 @@ if system_mode == t["mode_v1"]:
 
             global_defect_sums = defect_sums.copy()
 
-            pareto_chart_title = title_input(t["pareto_title"], "v1_pareto_chart_title")
+            pareto_chart_title = title_input(default_pareto_title, f"v1_pareto_chart_title_{prefix}")
             fig_pareto = go.Figure()
             fig_pareto.add_trace(go.Bar(
                 x=defect_sums[t["col_defect"]],
@@ -514,6 +616,7 @@ if system_mode == t["mode_v1"]:
                 marker_color=palette["bar1"],
                 text=defect_sums[t["col_count"]].apply(lambda v: f"{v:,.1f}"),
                 textposition="outside",
+                cliponaxis=False,
                 yaxis="y"
             ))
             fig_pareto.add_trace(go.Scatter(
@@ -525,24 +628,31 @@ if system_mode == t["mode_v1"]:
                 line=dict(color=palette["line"], width=2.5),
                 text=defect_sums[t["col_cum"]].apply(lambda v: f"{v:.1f}%"),
                 textposition="top center",
+                cliponaxis=False,
                 yaxis="y2"
             ))
             max_bar = defect_sums[t["col_count"]].max() if defect_sums[t["col_count"]].max() > 0 else 10
             fig_pareto.update_layout(
                 title=dict(text=pareto_chart_title, x=0.5, xanchor="center"),
                 xaxis=dict(tickangle=-20),
-                yaxis=dict(title="Defect Qty", range=[0, max_bar * 1.30]),
-                yaxis2=dict(title="Cum. Share (%)", overlaying="y", side="right", range=[0, 125], showgrid=False),
+                yaxis=dict(title="Defect Qty", range=[0, max_bar * 1.32]),
+                yaxis2=dict(title="Cum. Share (%)", overlaying="y", side="right", range=[0, 118], showgrid=False),
                 legend=EXCEL_BOTTOM_LEGEND,
                 height=540,
-                margin=dict(t=60, b=110, l=50, r=50),
+                margin=dict(t=65, b=110, l=50, r=50),
                 dragmode="pan"
             )
             st.plotly_chart(fig_pareto, use_container_width=True, config=DEFAULT_CHART_CONFIG)
 
-            share_chart_title = title_input(t["radio_share"], "v1_share_chart_title")
-            ratio_mode = st.radio(share_chart_title, [t["share_1"], t["share_2"]], horizontal=True, key="pareto_ratio_mode")
-            target_col = t["col_s_defect"] if t["share_1"] in ratio_mode else t["col_s_in"]
+            ratio_mode = st.radio(t["radio_share"], [t["share_1"], t["share_2"]], horizontal=True, key="pareto_ratio_mode")
+            is_loss_rate = t["share_2"] in ratio_mode
+            target_col = t["col_s_in"] if is_loss_rate else t["col_s_defect"]
+            default_share_title = (
+                t["share_title_loss_fmt"].format(prefix=prefix)
+                if is_loss_rate
+                else t["share_title_defect_fmt"].format(prefix=prefix)
+            )
+            share_chart_title = title_input(default_share_title, f"v1_share_chart_title_{prefix}_{is_loss_rate}")
             
             share_sorted = defect_sums.sort_values(target_col, ascending=True)
             fig_share = px.bar(
@@ -550,18 +660,19 @@ if system_mode == t["mode_v1"]:
                 text=share_sorted[target_col].apply(lambda v: f"{v:.2f}%"),
                 color=target_col, color_continuous_scale=palette["h_scale"]
             )
-            fig_share.update_traces(textposition="outside")
+            fig_share.update_traces(textposition="outside", cliponaxis=False)
             fig_share.update_layout(
                 title=dict(text=share_chart_title, x=0.5, xanchor="center"),
-                xaxis=dict(range=[0, share_sorted[target_col].max() * 1.30]),
+                xaxis=dict(range=[0, max(0.1, share_sorted[target_col].max() * 1.30)]),
                 coloraxis_showscale=False,
                 height=420,
-                margin=dict(t=55, b=40, l=50, r=50),
+                margin=dict(t=55, b=40, l=50, r=60),
                 dragmode="pan"
             )
             st.plotly_chart(fig_share, use_container_width=True, config=DEFAULT_CHART_CONFIG)
 
-            stat_table_title = title_input(t["table_header"], "v1_stat_table_title")
+            default_table_title = t["table_header_fmt"].format(prefix=prefix)
+            stat_table_title = title_input(default_table_title, f"v1_stat_table_title_{prefix}")
             st.markdown(f"**{stat_table_title}**")
             stat_table = defect_sums[[t["col_defect"], t["col_count"], t["col_s_defect"], t["col_s_in"], t["col_cum"]]].copy()
             st.dataframe(stat_table.style.format({t["col_count"]: "{:,.1f}", t["col_s_defect"]: "{:.2f}%", t["col_s_in"]: "{:.2f}%", t["col_cum"]: "{:.2f}%"}), use_container_width=True, hide_index=True)
@@ -569,7 +680,7 @@ if system_mode == t["mode_v1"]:
     st.markdown("---")
 
     # 单项不良变化推移图
-    defect_trend_section_title = title_input(t["defect_trend_header"], "v1_defect_trend_section_title")
+    defect_trend_section_title = title_input(f"{prefix}{t['defect_trend_header']}", f"v1_defect_trend_section_title_{prefix}")
     st.subheader(defect_trend_section_title)
     selected_defect = None
 
@@ -599,15 +710,21 @@ if system_mode == t["mode_v1"]:
                     defect_trend_df = defect_trend_df[defect_trend_df["MachineName"].astype(str).isin(selected_defect_machines)]
 
         if not defect_trend_df.empty:
-            dynamic_input_key_suffix = f"{selected_defect}_{is_roll_mode}_{is_rate_mode}"
-            single_defect_chart_title = title_input(f"{selected_defect} Trend", f"v1_single_def_title_{dynamic_input_key_suffix}")
+            dynamic_input_key_suffix = f"{prefix}_{selected_defect}_{is_roll_mode}_{is_rate_mode}_{len(defect_trend_df)}_{shift_start_hour}"
+            default_single_def_title = (
+                t["single_def_rate_fmt"].format(prefix=prefix, defect=selected_defect)
+                if is_rate_mode
+                else t["single_def_qty_fmt"].format(prefix=prefix, defect=selected_defect)
+            )
+            single_defect_chart_title = title_input(default_single_def_title, f"v1_single_def_title_{dynamic_input_key_suffix}")
 
             if not is_roll_mode:
-                defect_trend_df["DayStr"] = defect_trend_df["TestDate"].dt.strftime("%Y-%m-%d")
-                daily_defect_agg = defect_trend_df.groupby("DayStr", as_index=False).agg({
+                if "ShiftDayStr" not in defect_trend_df.columns:
+                    defect_trend_df = add_shift_day_column(defect_trend_df, shift_start_hour)
+                daily_defect_agg = defect_trend_df.groupby("ShiftDayStr", as_index=False).agg({
                     selected_defect: "sum",
                     "INQty": "sum"
-                }).sort_values("DayStr")
+                }).sort_values("ShiftDayStr")
                 
                 daily_defect_agg["DefectRatePercent"] = np.where(
                     daily_defect_agg["INQty"] > 0, 
@@ -673,8 +790,8 @@ if system_mode == t["mode_v1"]:
                         step=10.0
                     )
 
-                fig_def = px.line(daily_defect_agg, x="DayStr", y=y_col, markers=True)
-                fig_def.update_traces(line=dict(color=palette["line"], width=2.5), marker=dict(color=palette["bar1"], size=8))
+                fig_def = px.line(daily_defect_agg, x="ShiftDayStr", y=y_col, markers=True)
+                fig_def.update_traces(line=dict(color=palette["line"], width=2.5), marker=dict(color=palette["bar1"], size=8), cliponaxis=False)
                 if is_rate_mode:
                     target_label_def = f"Target: {target_defect_val}%" if curr_lang=="en" else f"目标线: {target_defect_val}%"
                     fig_def.add_hline(
@@ -686,8 +803,8 @@ if system_mode == t["mode_v1"]:
                     )
                 fig_def.update_layout(
                     title=dict(text=single_defect_chart_title, x=0.5, xanchor="center"),
-                    xaxis=dict(type="category", tickangle=-35),
-                    yaxis=dict(title=y_axis_title, range=[0, custom_defect_ymax]),
+                    xaxis=dict(title=t["x_date"], type="category", tickangle=-35),
+                    yaxis=dict(title=y_axis_title, range=compute_smart_zero_padded_range(custom_defect_ymax), zeroline=True),
                     height=460,
                     margin=dict(t=55, b=70, l=50, r=50),
                     dragmode="pan"
@@ -765,6 +882,7 @@ if system_mode == t["mode_v1"]:
                     color="MachineName" if "MachineName" in roll_df.columns else None,
                     markers=True
                 )
+                fig_def.update_traces(cliponaxis=False)
                 if is_rate_mode:
                     target_label_def = f"Target: {target_defect_val}%" if curr_lang=="en" else f"目标线: {target_defect_val}%"
                     fig_def.add_hline(
@@ -777,7 +895,7 @@ if system_mode == t["mode_v1"]:
                 fig_def.update_layout(
                     title=dict(text=single_defect_chart_title, x=0.5, xanchor="center"),
                     xaxis=dict(title=t["x_time"]),
-                    yaxis=dict(title=y_axis_title, range=[0, custom_defect_ymax]),
+                    yaxis=dict(title=y_axis_title, range=compute_smart_zero_padded_range(custom_defect_ymax), zeroline=True),
                     legend=EXCEL_BOTTOM_LEGEND,
                     height=480,
                     margin=dict(t=55, b=105, l=50, r=50),
@@ -788,7 +906,7 @@ if system_mode == t["mode_v1"]:
     st.markdown("---")
 
     # 单项不良责任归属快速对比
-    rank_section_title = title_input(t["defect_multi_header"], "v1_rank_section_title")
+    rank_section_title = title_input(f"{prefix}{t['defect_multi_header']}", f"v1_rank_section_title_{prefix}")
     st.subheader(rank_section_title)
     if current_active_defects and len(display_df) > 0:
         rank_col1, rank_col2 = st.columns([1.5, 1.5])
@@ -797,7 +915,9 @@ if system_mode == t["mode_v1"]:
         with rank_col2:
             rank_dimension_option = st.selectbox(t["rank_sel_dim"], [t["dim_machine"], t["dim_person"]], key="rank_dim_sel")
 
-        dim_field = "MachineName" if t["dim_machine"] in rank_dimension_option else "PersonName"
+        is_machine_dim = t["dim_machine"] in rank_dimension_option
+        dim_field = "MachineName" if is_machine_dim else "PersonName"
+        dim_short = t["dim_machine_short"] if is_machine_dim else t["dim_person_short"]
         if dim_field in display_df.columns:
             rank_df = display_df.groupby(dim_field, as_index=False).agg({
                 rank_selected_defect: "sum",
@@ -807,18 +927,20 @@ if system_mode == t["mode_v1"]:
             rank_df["SharePercent"] = np.where(total_defect_sum > 0, (rank_df[rank_selected_defect] / total_defect_sum) * 100.0, 0.0)
             rank_df = rank_df.sort_values(rank_selected_defect, ascending=True)
 
-            default_rank_title = f"{t['rank_chart_title_pre']}{rank_selected_defect}{t['rank_chart_title_mid']}{dim_field}{t['rank_chart_title_suf']}"
-            chart_title_text = title_input(default_rank_title, f"v1_rank_chart_title_{rank_selected_defect}_{dim_field}")
+            default_rank_title = t["rank_title_fmt"].format(
+                prefix=prefix, defect=rank_selected_defect, dim_short=dim_short
+            )
+            chart_title_text = title_input(default_rank_title, f"v1_rank_chart_title_{prefix}_{rank_selected_defect}_{dim_field}")
             fig_rank = px.bar(
                 rank_df, x=rank_selected_defect, y=dim_field, orientation="h",
                 text=rank_df.apply(lambda row: f"{row[rank_selected_defect]:,.1f} ({row['SharePercent']:.1f}%)", axis=1),
                 color=rank_selected_defect, color_continuous_scale=palette["h_scale"]
             )
-            fig_rank.update_traces(textposition="outside")
+            fig_rank.update_traces(textposition="outside", cliponaxis=False)
             fig_rank.update_layout(
                 title=dict(text=chart_title_text, x=0.5, xanchor="center"),
-                xaxis=dict(title=t["rank_xaxis"], range=[0, max(1.0, rank_df[rank_selected_defect].max() * 1.30)]),
-                yaxis=dict(title=dim_field), coloraxis_showscale=False, height=420, margin=dict(t=55, b=40, l=50, r=50), dragmode="pan"
+                xaxis=dict(title=t["rank_xaxis"], range=[0, max(1.0, rank_df[rank_selected_defect].max() * 1.32)]),
+                yaxis=dict(title=dim_field), coloraxis_showscale=False, height=420, margin=dict(t=55, b=40, l=50, r=60), dragmode="pan"
             )
             st.plotly_chart(fig_rank, use_container_width=True, config=DEFAULT_CHART_CONFIG)
         else:
@@ -827,7 +949,7 @@ if system_mode == t["mode_v1"]:
     st.markdown("---")
 
     # 良率推移趋势专区
-    yield_section_title = title_input(t["yield_trend_header"], "v1_yield_section_title")
+    yield_section_title = title_input(f"{prefix}{t['yield_trend_header']}", f"v1_yield_section_title_{prefix}")
     st.subheader(yield_section_title)
     st.markdown(f"**{t['target_header']}**")
     target_col1, target_col2 = st.columns(2, gap="large")
@@ -839,13 +961,34 @@ if system_mode == t["mode_v1"]:
     st.markdown("<br>", unsafe_allow_html=True)
 
     if "TestDate" in display_df.columns and has_fpy and len(display_df) > 0:
-        y_range_col1, _ = st.columns([1, 3])
-        with y_range_col1:
-            custom_fpy_min = st.number_input(t["y_min_label"], min_value=0.0, max_value=99.0, value=80.0, step=1.0, key="yield_min_input_main")
-
         trend_raw_df = display_df.dropna(subset=["TestDate", "FPY"]).sort_values("TestDate")
         if not trend_raw_df.empty:
-            machine_trend_title = title_input(t["t_m_trend"], "v1_machine_trend_title")
+            daily_df = trend_raw_df.copy()
+            if "ShiftDayStr" not in daily_df.columns:
+                daily_df = add_shift_day_column(daily_df, shift_start_hour)
+            daily_agg = daily_df.groupby("ShiftDayStr", as_index=False).agg(
+                FPY=("FPY", "mean"), INQty=("INQty", "sum"), OutQty=("OutQty", "sum")
+            ).sort_values("ShiftDayStr")
+            global_daily_yield_agg = daily_agg.copy()
+
+            # 综合单卷最低良率与单日最低良率，自动计算不截断的 Y 轴下限
+            combined_fpy_series = pd.concat([trend_raw_df["FPY"], daily_agg["FPY"]], ignore_index=True)
+            auto_fpy_min = compute_smart_fpy_min(combined_fpy_series)
+            smart_key_sig = f"{prefix}_{len(trend_raw_df)}_{round(auto_fpy_min, 1)}_{shift_start_hour}"
+
+            y_range_col1, _ = st.columns([1, 3])
+            with y_range_col1:
+                custom_fpy_min = st.number_input(
+                    t["y_min_label"],
+                    min_value=0.0,
+                    max_value=99.0,
+                    value=auto_fpy_min,
+                    step=1.0,
+                    key=f"yield_min_input_main_{smart_key_sig}"
+                )
+
+            default_machine_trend_title = t["t_m_trend_fmt"].format(prefix=prefix)
+            machine_trend_title = title_input(default_machine_trend_title, f"v1_machine_trend_title_{prefix}")
             all_machines = sorted(trend_raw_df["MachineName"].dropna().astype(str).unique().tolist()) if "MachineName" in trend_raw_df.columns else []
             if all_machines:
                 selected_machines = st.multiselect(t["machine_filter_label"], options=all_machines, default=all_machines, key="trend_machine_multiselect")
@@ -853,13 +996,17 @@ if system_mode == t["mode_v1"]:
             else:
                 filtered_trend_df = trend_raw_df
 
+            # 如果用户单独取消勾选了某个低良率机台，进一步收紧局部下限保证画面美观
+            active_fpy_min = min(custom_fpy_min, compute_smart_fpy_min(filtered_trend_df["FPY"])) if not filtered_trend_df.empty else custom_fpy_min
+
             hover_data_cols = ["BatchNo"] if "BatchNo" in filtered_trend_df.columns else []
             fig_machine_trend = px.line(filtered_trend_df, x="TestDate", y="FPY", color="MachineName" if "MachineName" in filtered_trend_df.columns else None, markers=True, hover_data=hover_data_cols)
+            fig_machine_trend.update_traces(cliponaxis=False)
             fig_machine_trend.add_hline(y=target_fpy_machine, line_dash="dash", line_color=palette["target_line"], annotation_text=f"Target: {target_fpy_machine}%", annotation_position="top left")
             fig_machine_trend.update_layout(
                 title=dict(text=machine_trend_title, x=0.5, xanchor="center"),
                 xaxis=dict(title=t["x_time"]),
-                yaxis=dict(title=t["y_roll_fpy"], range=[custom_fpy_min, 100.5]),
+                yaxis=dict(title=t["y_roll_fpy"], range=[active_fpy_min, 100.8]),
                 legend=EXCEL_BOTTOM_LEGEND,
                 height=470,
                 margin=dict(t=55, b=105, l=50, r=50),
@@ -868,16 +1015,15 @@ if system_mode == t["mode_v1"]:
             st.plotly_chart(fig_machine_trend, use_container_width=True, config=DEFAULT_CHART_CONFIG)
 
             st.markdown("<br>", unsafe_allow_html=True)
-            daily_trend_title = title_input(t["t_d_trend"], "v1_daily_trend_title")
-            daily_df = trend_raw_df.copy()
-            daily_df["DayStr"] = daily_df["TestDate"].dt.strftime("%Y-%m-%d")
-            daily_agg = daily_df.groupby("DayStr", as_index=False).agg(FPY=("FPY", "mean"), INQty=("INQty", "sum"), OutQty=("OutQty", "sum")).sort_values("DayStr")
-            global_daily_yield_agg = daily_agg.copy()
+            default_daily_trend_title = t["t_d_trend_fmt"].format(prefix=prefix)
+            daily_trend_title = title_input(default_daily_trend_title, f"v1_daily_trend_title_{prefix}")
+
+            daily_fpy_min = min(custom_fpy_min, compute_smart_fpy_min(daily_agg["FPY"]))
 
             fig_date_combo = go.Figure()
-            fig_date_combo.add_trace(go.Bar(x=daily_agg["DayStr"], y=daily_agg["INQty"], name=t["legend_in"], marker_color=palette["bar1"], yaxis="y", offsetgroup=0))
-            fig_date_combo.add_trace(go.Bar(x=daily_agg["DayStr"], y=daily_agg["OutQty"], name=t["legend_out"], marker_color=palette["bar2"], yaxis="y", offsetgroup=1))
-            fig_date_combo.add_trace(go.Scatter(x=daily_agg["DayStr"], y=daily_agg["FPY"], name=t["legend_fpy"], mode="lines+markers+text", marker=dict(color=palette["line"], size=8), line=dict(color=palette["line"], width=3), text=daily_agg["FPY"].apply(lambda v: f"{v:.2f}%"), textposition="top center", cliponaxis=False, yaxis="y2"))
+            fig_date_combo.add_trace(go.Bar(x=daily_agg["ShiftDayStr"], y=daily_agg["INQty"], name=t["legend_in"], marker_color=palette["bar1"], yaxis="y", offsetgroup=0))
+            fig_date_combo.add_trace(go.Bar(x=daily_agg["ShiftDayStr"], y=daily_agg["OutQty"], name=t["legend_out"], marker_color=palette["bar2"], yaxis="y", offsetgroup=1))
+            fig_date_combo.add_trace(go.Scatter(x=daily_agg["ShiftDayStr"], y=daily_agg["FPY"], name=t["legend_fpy"], mode="lines+markers+text", marker=dict(color=palette["line"], size=8), line=dict(color=palette["line"], width=3), text=daily_agg["FPY"].apply(lambda v: f"{v:.2f}%"), textposition="top center", cliponaxis=False, yaxis="y2"))
             fig_date_combo.add_shape(type="line", xref="paper", x0=0, x1=1, yref="y2", y0=target_fpy_date, y1=target_fpy_date, line=dict(color=palette["target_line"], width=2, dash="dash"))
             fig_date_combo.add_annotation(xref="paper", x=0.01, yref="y2", y=target_fpy_date, text=f"Target: {target_fpy_date}%", showarrow=False, yshift=10, font=dict(color=palette["target_line"], size=12))
 
@@ -885,9 +1031,9 @@ if system_mode == t["mode_v1"]:
             fig_date_combo.update_layout(
                 title=dict(text=daily_trend_title, x=0.5, xanchor="center"),
                 barmode="group",
-                xaxis=dict(title=t["x_date"], type="category", tickmode="array", tickvals=daily_agg["DayStr"].tolist(), ticktext=daily_agg["DayStr"].tolist(), tickangle=-35, tickfont=dict(size=11)),
-                yaxis=dict(title=t["y_qty_axis"], range=[0, max(10, max_qty_bar * 1.25)], showgrid=True),
-                yaxis2=dict(title=t["y_daily_fpy"], overlaying="y", side="right", range=[custom_fpy_min, 100.8], showgrid=False),
+                xaxis=dict(title=t["x_date"], type="category", tickmode="array", tickvals=daily_agg["ShiftDayStr"].tolist(), ticktext=daily_agg["ShiftDayStr"].tolist(), tickangle=-35, tickfont=dict(size=11)),
+                yaxis=dict(title=t["y_qty_axis"], range=[0, max(10, max_qty_bar * 1.28)], showgrid=True),
+                yaxis2=dict(title=t["y_daily_fpy"], overlaying="y", side="right", range=[daily_fpy_min, 101.2], showgrid=False),
                 legend=dict(orientation="h", yanchor="top", y=-0.28, xanchor="center", x=0.5),
                 height=520,
                 margin=dict(t=60, b=130, l=50, r=50),
@@ -896,7 +1042,8 @@ if system_mode == t["mode_v1"]:
             st.plotly_chart(fig_date_combo, use_container_width=True, config=DEFAULT_CHART_CONFIG)
 
     st.markdown("---")
-    detail_table_title = title_input(t["table_detail"], "v1_detail_table_title")
+    default_detail_title = t["table_detail_fmt"].format(prefix=prefix)
+    detail_table_title = title_input(default_detail_title, f"v1_detail_table_title_{prefix}")
     st.subheader(detail_table_title)
 
     output_buffer = io.BytesIO()
@@ -979,7 +1126,8 @@ elif system_mode == t["mode_v2"]:
     df_prev, coat_fix_prev, pres_toomuch_prev, ext_prev, _ = process_and_clean_dataframe(raw_df_prev)
     df_curr, coat_fix_curr, pres_toomuch_curr, ext_curr, _ = process_and_clean_dataframe(raw_df_curr)
 
-    comp_board_title = title_input(f"周期性双文件对比看板：【{label_prev}】 VS 【{label_curr}】", "v2_board_title")
+    prefix_v2 = extract_product_polarity_prefix(df_curr, "zh") or extract_product_polarity_prefix(df_prev, "zh")
+    comp_board_title = title_input(f"{prefix_v2}双周质量对比看板（{label_prev} vs {label_curr}）", f"v2_board_title_{prefix_v2}")
     st.subheader(comp_board_title)
     st.markdown("---")
 
@@ -1024,7 +1172,7 @@ elif system_mode == t["mode_v2"]:
 
     merged_comp = merged_comp.sort_values(by="DefectQty_Curr", ascending=False).reset_index(drop=True)
 
-    comp_chart_title = title_input(f"Defect Pareto Weekly ({label_curr} vs {label_prev})", "v2_comp_chart_title")
+    comp_chart_title = title_input(f"{prefix_v2}工序不良损失率周环比帕累托对比图", f"v2_comp_chart_title_{prefix_v2}")
     st.info("💡 **小贴士**：若两周数值接近导致顶部文字重叠，您可以点击图表下方图例中的 **【上周】** 或 **【本周】** 来临时隐藏其中一周，鼠标悬停在图表右上角即可使用放大平移工具！")
     
     fig_comp_pareto = go.Figure()
@@ -1037,6 +1185,7 @@ elif system_mode == t["mode_v2"]:
         marker_color=palette["bar1"],
         text=merged_comp["LossRate_Curr"].apply(lambda v: f"{v:.2f}%" if v > 0 else ""),
         textposition="outside",
+        cliponaxis=False,
         yaxis="y"
     ))
 
@@ -1051,6 +1200,7 @@ elif system_mode == t["mode_v2"]:
         ),
         text=merged_comp["LossRate_Prev"].apply(lambda v: f"{v:.2f}%" if v > 0 else ""),
         textposition="outside",
+        cliponaxis=False,
         yaxis="y"
     ))
 
@@ -1064,6 +1214,7 @@ elif system_mode == t["mode_v2"]:
         line=dict(color=palette["line"], width=2.5),
         text=merged_comp["CumShare"].apply(lambda v: f"{v:.0f}%" if v > 0 else ""),
         textposition="top center",
+        cliponaxis=False,
         yaxis="y2"
     ))
 
@@ -1073,8 +1224,8 @@ elif system_mode == t["mode_v2"]:
         title=dict(text=comp_chart_title, x=0.5, xanchor="center"),
         barmode="overlay",
         xaxis=dict(tickangle=-25),
-        yaxis=dict(title="Input Loss Rate (%)", range=[0, max_loss * 1.35]),
-        yaxis2=dict(title="Cumulative Share (%)", overlaying="y", side="right", range=[0, 125], showgrid=False),
+        yaxis=dict(title="Input Loss Rate (%)", range=[0, max(0.5, max_loss * 1.35)]),
+        yaxis2=dict(title="Cumulative Share (%)", overlaying="y", side="right", range=[0, 118], showgrid=False),
         legend=dict(
             orientation="h",
             yanchor="top",
@@ -1083,12 +1234,12 @@ elif system_mode == t["mode_v2"]:
             x=0.5
         ),
         height=580,
-        margin=dict(t=60, b=145, l=50, r=50),
+        margin=dict(t=65, b=145, l=50, r=50),
         dragmode="pan"
     )
     st.plotly_chart(fig_comp_pareto, use_container_width=True, config=DEFAULT_CHART_CONFIG)
 
-    comp_table_title = title_input("双周不良环比对照明细表", "v2_comp_table_title")
+    comp_table_title = title_input(f"{prefix_v2}工序不良数量与损失率周环比明细表", f"v2_comp_table_title_{prefix_v2}")
     st.markdown(f"### 📋 {comp_table_title}")
     display_comp_table = merged_comp[["DefectItem", "DefectQty_Prev", "LossRate_Prev", "DefectQty_Curr", "LossRate_Curr"]].copy()
     display_comp_table.columns = ["不良项目", "上周不良数", "上周损失率 (%)", "本周不良数", "本周损失率 (%)"]
@@ -1106,7 +1257,7 @@ elif system_mode == t["mode_v2"]:
 
     # 4. 底部清洗与分流明细
     st.markdown("---")
-    clean_detail_title = title_input("双周期 MES 数据智能校验与清洗明细反馈", "v2_clean_detail_title")
+    clean_detail_title = title_input(f"{prefix_v2}双周期 MES 数据智能校验与清洗明细表", f"v2_clean_detail_title_{prefix_v2}")
     st.markdown(f"### 📋 {clean_detail_title}")
     
     comp_tab1, comp_tab2 = st.tabs([
